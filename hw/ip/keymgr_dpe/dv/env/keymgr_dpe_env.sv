@@ -29,6 +29,13 @@ class keymgr_dpe_env extends cip_base_env #(
                                                          cfg.keymgr_dpe_ctrl_vif)) begin
       `uvm_fatal(get_full_name(), "Could not get keymgr_dpe_ctrl_vif from uvm_config_db.")
     end
+
+    // For vertical reuse, set the agents' interface handles here in the environment, taking them
+    // from the top-level interface (keymgr_dpe_if) instead of from tb.sv.
+    uvm_config_db#(virtual kmac_app_if)::set(this,
+                                             "m_kmac_agent",
+                                             "vif",
+                                             cfg.keymgr_dpe_vif.u_kmac_app_if);
   endfunction
 
   function void connect_phase(uvm_phase phase);

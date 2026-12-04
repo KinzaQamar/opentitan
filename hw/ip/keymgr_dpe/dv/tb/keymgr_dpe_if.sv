@@ -109,6 +109,15 @@ interface keymgr_dpe_if(input clk, input rst_n);
   // current value of the keyslots in the dut.
   keymgr_dpe_pkg::keymgr_dpe_slot_t [DvNumInstHwSlot-1:0] internal_key_slots;
 
+  kmac_app_if u_kmac_app_if (.clk_i(clk), .rst_ni(rst_n), .req(kmac_req), .rsp(kmac_rsp));
+
+  // For now, instantiate KMAC interface as OTBN until we get a new HKDF agent. Tracked in #32188.
+  kmac_app_if u_otbn_app_if (.clk_i(clk), .rst_ni(rst_n), .req(otbn_req), .rsp(otbn_rsp));
+
+  // Connect keymgr_dpe and KMAC interface.
+  assign kmac_data_req = u_kmac_app_if.req;
+  assign kmac_data_rsp = u_kmac_app_if.rsp;
+
   task automatic init(bit rand_otp_key, bit invalid_otp_key, bit rand_secondary_root_key,
                       bit invalid_secondary_root_key, bit rand_field_entropy,
                       bit unprovisioned_field_entropy);
@@ -510,9 +519,9 @@ interface keymgr_dpe_if(input clk, input rst_n);
         `DV_CHECK_STD_RANDOMIZE_FATAL(invalid_kmac_rsp, , msg_id)
         // set rsp_valid to 1, force the other fields to a random value to avoid X propagation
         invalid_kmac_rsp.rsp_valid = 1;
-        force tb.kmac_if.rsp = invalid_kmac_rsp;
+        force u_kmac_app_if.rsp = invalid_kmac_rsp;
         @(negedge clk);
-        release tb.kmac_if.rsp;
+        release u_kmac_app_if.rsp;
       end
       FaultSideloadNotConsistent: begin
         pre_sideload_valids = tb.dut.u_sideload_ctrl.valids;

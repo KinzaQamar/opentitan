@@ -20,16 +20,6 @@ module tb;
   wire edn_clk;
   wire edn_rst_n;
 
-  // KMAC app's req / rsp interface. The request carries the message utilized in the key derivation
-  // function by KMAC. The response carries the derived child key.
-  wire kmac_pkg::app_req_t kmac_req;
-  wire kmac_pkg::app_rsp_t kmac_rsp;
-
-  // OTBN app's req / rsp interface. The request carries the message utilized in the HMAC-based key
-  // derivation function by OTBN firmware. The response carries the derived child key.
-  wire kmac_pkg::app_req_t otbn_req;
-  wire kmac_pkg::app_rsp_t otbn_rsp;
-
   // Operation done interrupt from keymgr_dpe
   wire                          intr_op_done;
   wire [NUM_MAX_INTERRUPTS-1:0] interrupts;
@@ -41,13 +31,9 @@ module tb;
 
   clk_rst_if      clk_rst_if (.clk(clk), .rst_n(rst_n));
   rst_shadowed_if rst_shadowed_if (.rst_n(rst_n), .rst_shadowed_n(rst_shadowed_n));
-  keymgr_dpe_if   keymgr_dpe_if(.clk(clk), .rst_n(rst_n));
-  kmac_app_if     kmac_if (.clk_i(clk), .rst_ni(rst_n), .req(kmac_req), .rsp(kmac_rsp));
-
-  // For now, instantiate KMAC interface as OTBN until we get a new HKDF agent. Tracked in #32188.
-  kmac_app_if     otbn_if (.clk_i(clk), .rst_ni(rst_n), .req(otbn_req), .rsp(otbn_rsp));
-  pins_if #(NUM_MAX_INTERRUPTS) intr_if (interrupts);
   tl_if           tl_if (.clk(clk), .rst_n(rst_n));
+  keymgr_dpe_if   keymgr_dpe_if(.clk(clk), .rst_n(rst_n));
+
   for (genvar k = 0; k < NumAlerts; k++) begin : gen_alert_if
     alert_if alert_if (
       .clk      (clk),
@@ -59,6 +45,8 @@ module tb;
 
   clk_rst_if      edn_clk_rst_if (.clk(edn_clk), .rst_n(edn_rst_n));
   push_pull_if #(.DeviceDataWidth(EDN_DATA_WIDTH)) edn_if (.clk(edn_clk), .rst_n(edn_rst_n));
+
+  pins_if #(NUM_MAX_INTERRUPTS) intr_if (interrupts);
 
   keymgr_dpe #(
     .NumInstHwSlot      (DvNumInstHwSlot),
@@ -75,11 +63,11 @@ module tb;
     .otbn_key_o           (keymgr_dpe_if.otbn_key),
     .hmac_key_o           (keymgr_dpe_if.hmac_key),
     .kmac_key_o           (keymgr_dpe_if.kmac_key),
-    .kmac_app_o           (kmac_req),
-    .kmac_app_i           (kmac_rsp),
+    .kmac_app_o           (keymgr_dpe_if.u_kmac_app_if.req),
+    .kmac_app_i           (keymgr_dpe_if.u_kmac_app_if.rsp),
     .kmac_sensitive_key_o (),
-    .otbn_app_o           (otbn_req),
-    .otbn_app_i           (otbn_rsp),
+    .otbn_app_o           (keymgr_dpe_if.u_otbn_app_if.req),
+    .otbn_app_i           (keymgr_dpe_if.u_otbn_app_if.rsp),
     .otbn_sensitive_key_o (), // Connect to HKDF agent once it exists.
     .kmac_en_masking_i    (1'b1),
     .lc_keymgr_en_i       (keymgr_dpe_if.keymgr_dpe_en),
@@ -102,13 +90,9 @@ module tb;
 
   bind dut.u_ctrl keymgr_dpe_ctrl_if u_if (.clk_i, .rst_ni);
 
-  // Connect keymgr_dpe and KMAC interface.
-  assign keymgr_dpe_if.kmac_data_req = kmac_req;
-  assign keymgr_dpe_if.kmac_data_rsp = kmac_rsp;
-
   // No agent drives otbn_if yet, so otbn_rsp would float. Tie it to its default value until the
   // HKDF agent exists (#32188).
-  assign otbn_rsp = kmac_pkg::APP_RSP_DEFAULT;
+  assign keymgr_dpe_if.u_otbn_app_if.rsp = kmac_pkg::APP_RSP_DEFAULT;
 
   // Connect keymgr_dpe and EDN interface.
   assign keymgr_dpe_if.edn_clk   = edn_if.clk;
@@ -144,8 +128,6 @@ module tb;
                                                     "keymgr_dpe_ctrl_vif",
                                                     dut.u_ctrl.u_if);
     uvm_config_db#(virtual keymgr_dpe_if)::set(null, "*.env", "keymgr_dpe_vif", keymgr_dpe_if);
-    uvm_config_db#(virtual kmac_app_if)::set(null, "*env.m_kmac_agent", "vif", kmac_if);
-    uvm_config_db#(virtual kmac_app_if)::set(null, "*env.m_otbn_agent", "vif", otbn_if);
     uvm_config_db#(virtual push_pull_if#(.DeviceDataWidth(EDN_DATA_WIDTH)))
                  ::set(null, "*.env.m_edn_pull_agent*", "vif", edn_if);
     uvm_config_db#(intr_vif)::set(null, "*.env", "intr_vif", intr_if);
