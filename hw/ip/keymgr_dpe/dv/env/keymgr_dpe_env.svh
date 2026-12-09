@@ -16,6 +16,9 @@ class keymgr_dpe_env extends cip_base_env #(
   // Derive the child key by HMAC-based Key Derivation Function (HKDF) in OTBN firmware.
   kmac_app_device_agent m_otbn_agent;
 
+  // Drive the HW inputs and monitor them along with sideload output keys.
+  keymgr_dpe_agent      m_agent;
+
   extern function new(string name, uvm_component parent);
   extern function void build_phase(uvm_phase phase);
   extern function void connect_phase(uvm_phase phase);
@@ -28,11 +31,16 @@ endfunction
 function void keymgr_dpe_env::build_phase(uvm_phase phase);
   super.build_phase(phase);
 
-  // create m_kmac_agent and set config object
+  // Create the agents.
   m_kmac_agent = kmac_app_device_agent::type_id::create("m_kmac_agent", this);
   m_otbn_agent = kmac_app_device_agent::type_id::create("m_otbn_agent", this);
+  m_agent      = keymgr_dpe_agent::type_id::create("m_agent", this);
+
+  // Set the config objects created by keymgr_dpe_env_cfg::new().
   uvm_config_db#(kmac_app_agent_cfg)::set(this, "m_kmac_agent", "cfg", cfg.m_kmac_agent_cfg);
   uvm_config_db#(kmac_app_agent_cfg)::set(this, "m_otbn_agent", "cfg", cfg.m_otbn_agent_cfg);
+  uvm_config_db#(keymgr_dpe_agent_cfg)::set(this, "m_agent", "cfg", cfg.m_agent_cfg);
+
   cfg.m_kmac_agent_cfg.en_cov = cfg.en_cov;
   cfg.m_otbn_agent_cfg.en_cov = cfg.en_cov;
   if (!uvm_config_db#(keymgr_dpe_vif)::get(this, "", "keymgr_dpe_vif", cfg.keymgr_dpe_vif)) begin
@@ -54,6 +62,9 @@ function void keymgr_dpe_env::build_phase(uvm_phase phase);
   // Set the interface handle for KMAC and OTBN device agents.
   cfg.m_kmac_agent_cfg.vif = cfg.keymgr_dpe_vif.u_kmac_app_if;
   cfg.m_otbn_agent_cfg.vif = cfg.keymgr_dpe_vif.u_otbn_app_if;
+
+  // Set the maximum number of ROM digests for the agent.
+  uvm_config_db#(int unsigned)::set(this, "m_agent", "max_rom_digests", NUM_ROM_DIGESTS);
 endfunction
 
 function void keymgr_dpe_env::connect_phase(uvm_phase phase);
